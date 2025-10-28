@@ -1,0 +1,1820 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+def load_data(file_path=None):
+    """Load data from CSV file"""
+    
+    if file_path is None:
+        desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        file_path = os.path.join(desktop_path, 'power_data_project.csv')
+    
+    df = pd.read_csv(file_path)
+    print(f"Data shape: {df.shape}")
+    print(f"Columns: {list(df.columns)}")
+    
+    # Set first column as date index
+    date_col = df.columns[0]
+    data_cols = df.columns[1:]
+    print(f"Date column: {date_col}")
+    print(f"Data columns: {list(data_cols)}")
+    
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    return df, data_cols
+
+def basic_overview(df, data_cols):
+    """Basic data overview"""
+    print(f"\n=== Data Overview ===")
+    
+    # Data completeness
+    total_cells = len(df) * len(data_cols)
+    missing_cells = df[data_cols].isnull().sum().sum()
+    completeness = ((total_cells - missing_cells) / total_cells * 100)
+    print(f"Data completeness: {completeness:.1f}%")
+    print(f"Missing values: {missing_cells}/{total_cells}")
+    
+    # Create descriptive statistics table
+    print(f"\nDescriptive Statistics:")
+    stats_data = []
+    for col in data_cols:
+        data = df[col]
+        missing_rate = data.isnull().sum()/len(data)*100
+        stats_data.append({
+            'Variable': col,
+            'Missing (%)': f"{missing_rate:.2f}",
+            'Min': f"{data.min():.4f}",
+            'Max': f"{data.max():.4f}",
+            'Mean': f"{data.mean():.4f}",
+            'Std': f"{data.std():.4f}",
+            'Median': f"{data.median():.4f}"
+        })
+    
+    # Convert to DataFrame and display
+    stats_df = pd.DataFrame(stats_data)
+    print(stats_df.to_string(index=False))
+
+def create_basic_plots(df, data_cols):
+    """Create basic visualization plots"""
+    
+    # Time series plots
+    print(f"\nCreating time series plots...")
+    fig, axes = plt.subplots(len(data_cols), 1, figsize=(12, 3*len(data_cols)))
+    if len(data_cols) == 1:
+        axes = [axes]
+    
+    for i, col in enumerate(data_cols):
+        axes[i].plot(df.index, df[col], linewidth=1)
+        axes[i].set_title(f'{col} - Time Series')
+        axes[i].set_ylabel(col)
+        axes[i].grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Distribution plots (histograms only)
+    print(f"Creating distribution plots...")
+    for col in data_cols:
+        plt.figure(figsize=(10, 6))
+        
+        # Histogram
+        plt.hist(df[col].dropna(), bins=50, alpha=0.7, color='skyblue', edgecolor='black')
+        plt.title(f'{col} - Distribution', fontsize=16, fontweight='bold')
+        plt.xlabel(col, fontsize=14)
+        plt.ylabel('Frequency', fontsize=14)
+        plt.grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+
+def correlation_analysis(df, data_cols):
+    """Basic correlation analysis"""
+    print(f"\n=== Correlation Analysis ===")
+    
+    # Calculate correlation matrix
+    corr_matrix = df[data_cols].corr()
+    
+    # Find high correlations (|r| > 0.7)
+    high_corr_pairs = []
+    for i in range(len(data_cols)):
+        for j in range(i+1, len(data_cols)):
+            corr_val = corr_matrix.iloc[i, j]
+            if abs(corr_val) > 0.7:
+                high_corr_pairs.append((data_cols[i], data_cols[j], corr_val))
+    
+    print(f"High correlation pairs (|r| > 0.7):")
+    if high_corr_pairs:
+        for var1, var2, corr in high_corr_pairs:
+            corr_strength = "Strong positive" if corr > 0.7 else "Strong negative"
+            print(f"{var1} - {var2}: {corr:.4f} - {corr_strength}")
+    else:
+        print("No high correlations found")
+    
+    # Average correlation strength
+    avg_corr = corr_matrix.abs().mean().mean()
+    avg_corr_result = "High interdependence" if avg_corr > 0.5 else "Moderate interdependence" if avg_corr > 0.3 else "Low interdependence"
+    print(f"Average correlation: {avg_corr:.4f} - {avg_corr_result}")
+    
+    return corr_matrix
+
+def main():
+    """Main function for data overview"""
+    print("=== Data Overview and Visualization ===")
+    
+    # Load data
+    df, data_cols = load_data()
+    
+    # Basic overview
+    basic_overview(df, data_cols)
+    
+    # Create plots
+    create_basic_plots(df, data_cols)
+    
+    # Correlation analysis
+    corr_matrix = correlation_analysis(df, data_cols)
+    
+    print(f"\n=== Overview Complete ===")
+    print("This provides a basic understanding of your data.")
+    print("For detailed analysis, use the full data_analyzer.py script.")
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+def load_data(file_path=None):
+    """Load data from CSV file"""
+    
+    if file_path is None:
+        desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        file_path = os.path.join(desktop_path, 'power_data_project.csv')
+    
+    df = pd.read_csv(file_path)
+    
+    # Set first column as date index
+    date_col = df.columns[0]
+    data_cols = df.columns[1:]
+    
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    return df, data_cols
+
+def detect_outliers(df, data_cols):
+    """Detect outliers using IQR and Z-score methods"""
+    print(f"\n=== Outlier Detection ===")
+    
+    outlier_data = []
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # IQR method
+        Q1 = data.quantile(0.25)
+        Q3 = data.quantile(0.75)
+        IQR = Q3 - Q1
+        lower_bound = Q1 - 1.5 * IQR
+        upper_bound = Q3 + 1.5 * IQR
+        iqr_outliers = data[(data < lower_bound) | (data > upper_bound)]
+        
+        # Z-score method
+        z_scores = np.abs((data - data.mean()) / data.std())
+        z_outliers = data[z_scores > 3]
+        
+        outlier_data.append({
+            'Variable': col,
+            'IQR Outliers': len(iqr_outliers),
+            'IQR Rate (%)': f"{len(iqr_outliers)/len(data)*100:.2f}",
+            'Z-score Outliers': len(z_outliers),
+            'Z-score Rate (%)': f"{len(z_outliers)/len(data)*100:.2f}"
+        })
+    
+    outlier_df = pd.DataFrame(outlier_data)
+    print(outlier_df.to_string(index=False))
+
+def data_quality_check(df, data_cols):
+    """Comprehensive data quality check"""
+    print(f"\n=== Data Quality Check ===")
+    
+    quality_data = []
+    for col in data_cols:
+        data = df[col]
+        
+        # Missing values
+        missing_count = data.isnull().sum()
+        missing_rate = missing_count / len(data) * 100
+        
+        # Negative values
+        negative_count = len(data[data < 0])
+        
+        # Zero values
+        zero_count = len(data[data == 0])
+        
+        # Duplicate values
+        duplicate_count = len(data) - data.nunique()
+        
+        # Continuity check (gaps in time series)
+        continuity_gaps = 0
+        if len(data) > 1:
+            # Check for sudden jumps (more than 3 standard deviations)
+            diff = data.diff().abs()
+            threshold = data.std() * 3
+            continuity_gaps = len(diff[diff > threshold])
+        
+        quality_data.append({
+            'Variable': col,
+            'Missing Count': missing_count,
+            'Missing Rate (%)': f"{missing_rate:.2f}",
+            'Negative Count': negative_count,
+            'Zero Count': zero_count,
+            'Duplicate Count': duplicate_count,
+            'Continuity Gaps': continuity_gaps
+        })
+    
+    quality_df = pd.DataFrame(quality_data)
+    print(quality_df.to_string(index=False))
+
+
+def plot_anomalies(df, data_cols):
+    """Plot anomalies for visual inspection"""
+    print(f"\nCreating anomaly plots...")
+    
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # Create time series plot with outliers highlighted
+        plt.figure(figsize=(12, 6))
+        
+        # Time series plot with outliers highlighted
+        plt.plot(df.index, df[col], linewidth=1, alpha=0.7, label='Data')
+        
+        # Highlight outliers
+        Q1 = data.quantile(0.25)
+        Q3 = data.quantile(0.75)
+        IQR = Q3 - Q1
+        lower_bound = Q1 - 1.5 * IQR
+        upper_bound = Q3 + 1.5 * IQR
+        
+        outliers = df[col][(df[col] < lower_bound) | (df[col] > upper_bound)]
+        if len(outliers) > 0:
+            plt.scatter(outliers.index, outliers.values, color='red', s=20, label='Outliers')
+        
+        plt.title(f'{col} - Time Series with Outliers', fontsize=14, fontweight='bold')
+        plt.ylabel(col)
+        plt.grid(True, alpha=0.3)
+        plt.legend()
+        
+        plt.tight_layout()
+        plt.show()
+
+def main():
+    """Main function for anomaly detection"""
+    print("=== Data Anomaly Detection and Quality Check ===")
+    
+    # Load data
+    df, data_cols = load_data()
+    print(f"Data shape: {df.shape}")
+    print(f"Variables: {list(data_cols)}")
+    
+    # Outlier detection
+    detect_outliers(df, data_cols)
+    
+    # Data quality check
+    data_quality_check(df, data_cols)
+    
+    # Visual inspection
+    plot_anomalies(df, data_cols)
+    
+    print(f"\n=== Anomaly Detection Complete ===")
+    print("Review the tables above to identify data quality issues.")
+    print("Use the plots to visually inspect anomalies.")
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+def load_data(file_path=None):
+    """Load data from CSV file"""
+    
+    if file_path is None:
+        desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        file_path = os.path.join(desktop_path, 'power_data_project.csv')
+    
+    df = pd.read_csv(file_path)
+    
+    # Set first column as date index
+    date_col = df.columns[0]
+    data_cols = df.columns[1:]
+    
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    return df, data_cols
+
+def winsorize_data_iqr(df, data_cols):
+    """Winsorize data using IQR method"""
+    print(f"\n=== Winsorization (IQR) ===")
+    
+    df_processed = df.copy()
+    
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # Calculate IQR bounds
+        Q1 = data.quantile(0.25)
+        Q3 = data.quantile(0.75)
+        IQR = Q3 - Q1
+        lower_bound = Q1 - 1.5 * IQR
+        upper_bound = Q3 + 1.5 * IQR
+        
+        # Count outliers before winsorization
+        outliers_before = len(data[(data < lower_bound) | (data > upper_bound)])
+        
+        # Winsorize
+        df_processed[col] = df[col].clip(lower=lower_bound, upper=upper_bound)
+        
+        # Count outliers after winsorization
+        outliers_after = len(df_processed[col][(df_processed[col] < lower_bound) | (df_processed[col] > upper_bound)])
+        
+        print(f"{col}: {outliers_before} outliers → {outliers_after} outliers")
+    
+    return df_processed
+
+def winsorize_data_zscore(df, data_cols):
+    """Winsorize data using Z-score method"""
+    print(f"\n=== Winsorization (Z-score) ===")
+    
+    df_processed = df.copy()
+    
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # Calculate Z-score bounds (±3σ)
+        mean_val = data.mean()
+        std_val = data.std()
+        lower_bound = mean_val - 3 * std_val
+        upper_bound = mean_val + 3 * std_val
+        
+        # Count outliers before winsorization
+        outliers_before = len(data[(data < lower_bound) | (data > upper_bound)])
+        
+        # Show bounds for debugging
+        print(f"{col} bounds: [{lower_bound:.4f}, {upper_bound:.4f}]")
+        
+        # Winsorize
+        df_processed[col] = df[col].clip(lower=lower_bound, upper=upper_bound)
+        
+        # Count outliers after winsorization
+        outliers_after = len(df_processed[col][(df_processed[col] < lower_bound) | (df_processed[col] > upper_bound)])
+        
+        print(f"{col}: {outliers_before} outliers → {outliers_after} outliers")
+    
+    return df_processed
+
+def fill_missing_ma5(df, data_cols):
+    """Fill missing values using MA5 method"""
+    print(f"\n=== Missing Value Filling (MA5) ===")
+    
+    df_filled = df.copy()
+    
+    for col in data_cols:
+        data = df[col]
+        missing_before = data.isnull().sum()
+        
+        # Calculate MA5 for non-missing values
+        ma5 = data.rolling(window=5, min_periods=1).mean()
+        
+        # Fill missing values
+        for i in range(len(data)):
+            if pd.isna(data.iloc[i]):
+                # Use MA5 if available
+                if not pd.isna(ma5.iloc[i]):
+                    df_filled.iloc[i, df_filled.columns.get_loc(col)] = ma5.iloc[i]
+                else:
+                    # For early missing values, use forward fill
+                    if i > 0:
+                        df_filled.iloc[i, df_filled.columns.get_loc(col)] = df_filled.iloc[i-1, df_filled.columns.get_loc(col)]
+                    else:
+                        # For first missing value, use next available value
+                        next_val = data.dropna().iloc[0] if len(data.dropna()) > 0 else 0
+                        df_filled.iloc[i, df_filled.columns.get_loc(col)] = next_val
+        
+        missing_after = df_filled[col].isnull().sum()
+        print(f"{col}: {missing_before} missing → {missing_after} missing")
+    
+    return df_filled
+
+def process_data():
+    """Main data processing function"""
+    print("=== Data Processing: IQR + Z-score Winsorization + MA5 Filling ===")
+    
+    # Load original data
+    df_original, data_cols = load_data()
+    print(f"Original data shape: {df_original.shape}")
+    
+    # Step 1: IQR Winsorization
+    df_iqr = winsorize_data_iqr(df_original, data_cols)
+    
+    # Step 2: Z-score Winsorization
+    df_zscore = winsorize_data_zscore(df_iqr, data_cols)
+    
+    # Step 3: Fill missing values
+    df_final = fill_missing_ma5(df_zscore, data_cols)
+    
+    # Save processed data
+    desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+    output_path = os.path.join(desktop_path, 'power_data_processed.csv')
+    df_final.to_csv(output_path)
+    
+    print(f"\n=== Processing Complete ===")
+    print(f"Processed data saved to: {output_path}")
+    print(f"Final data shape: {df_final.shape}")
+    
+    return df_final
+
+if __name__ == "__main__":
+    df_processed = process_data()
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from scipy import stats
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+def load_data(file_path=None):
+    """Load data from CSV file"""
+    
+    if file_path is None:
+        desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        file_path = os.path.join(desktop_path, 'power_data_processed.csv')
+    
+    df = pd.read_csv(file_path)
+    
+    # Set first column as date index
+    date_col = df.columns[0]
+    data_cols = df.columns[1:]
+    
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    return df, data_cols
+
+def descriptive_statistics_table(df, data_cols):
+    """Create comprehensive descriptive statistics table"""
+    print(f"\n=== Descriptive Statistics Table ===")
+    
+    stats_data = []
+    for col in data_cols:
+        data = df[col]
+        
+        # Basic stats
+        missing_rate = data.isnull().sum() / len(data) * 100
+        unique_count = data.nunique()
+        unique_rate = unique_count / len(data) * 100
+        
+        # Numerical stats
+        desc = data.describe()
+        
+        # Distribution stats
+        skewness = data.skew()
+        kurtosis = data.kurtosis()
+        
+        # Normality test
+        _, p_value = stats.normaltest(data.dropna())
+        
+        stats_data.append({
+            'Variable': col,
+            'Missing (%)': f"{missing_rate:.2f}",
+            'Unique Count': unique_count,
+            'Unique (%)': f"{unique_rate:.1f}",
+            'Min': f"{desc['min']:.4f}",
+            'Max': f"{desc['max']:.4f}",
+            'Mean': f"{desc['mean']:.4f}",
+            'Std': f"{desc['std']:.4f}",
+            'Median': f"{desc['50%']:.4f}",
+            'Skewness': f"{skewness:.4f}",
+            'Kurtosis': f"{kurtosis:.4f}",
+            'Normality p': f"{p_value:.4f}"
+        })
+    
+    stats_df = pd.DataFrame(stats_data)
+    print(stats_df.to_string(index=False))
+
+def outlier_analysis_table(df, data_cols):
+    """Create outlier analysis table"""
+    print(f"\n=== Outlier Analysis Table ===")
+    
+    outlier_data = []
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # Negative values
+        negative_values = data[data < 0]
+        
+        outlier_data.append({
+            'Variable': col,
+            'Negative Count': len(negative_values),
+            'Negative Rate (%)': f"{len(negative_values)/len(data)*100:.2f}"
+        })
+    
+    outlier_df = pd.DataFrame(outlier_data)
+    print(outlier_df.to_string(index=False))
+
+def fourier_periodicity_analysis(data):
+    """Fourier analysis for periodicity detection"""
+    # Detrend data
+    data_detrended = data - data.mean()
+    
+    # FFT
+    fft = np.fft.fft(data_detrended)
+    freqs = np.fft.fftfreq(len(data_detrended))
+    
+    # Positive frequencies only
+    positive_freqs = freqs[:len(freqs)//2]
+    positive_fft = fft[:len(fft)//2]
+    
+    # Power spectrum
+    power_spectrum = np.abs(positive_fft) ** 2
+    
+    # Exclude DC component
+    power_spectrum_no_dc = power_spectrum[1:]
+    freqs_no_dc = positive_freqs[1:]
+    
+    # Find dominant frequency
+    max_power_idx = np.argmax(power_spectrum_no_dc)
+    dominant_freq = freqs_no_dc[max_power_idx]
+    dominant_power = power_spectrum_no_dc[max_power_idx]
+    
+    # Calculate period
+    dominant_period = 1 / dominant_freq
+    
+    # Detect multiple periods
+    from scipy.signal import find_peaks
+    min_height = dominant_power * 0.1
+    peaks, properties = find_peaks(power_spectrum_no_dc, height=min_height, distance=2)
+    
+    # Calculate detected periods
+    detected_periods = []
+    for peak_idx in peaks:
+        freq = freqs_no_dc[peak_idx]
+        period = 1 / freq
+        power = power_spectrum_no_dc[peak_idx]
+        detected_periods.append({
+            'period': period,
+            'frequency': freq,
+            'power': power
+        })
+    
+    # Sort by power
+    detected_periods.sort(key=lambda x: x['power'], reverse=True)
+    detected_periods = detected_periods[:5]
+    
+    return {
+        'dominant_period': dominant_period,
+        'dominant_frequency': dominant_freq,
+        'dominant_power': dominant_power,
+        'detected_periods': [f"{p['period']:.2f}" for p in detected_periods],
+        'power_spectrum': power_spectrum_no_dc,
+        'frequencies': freqs_no_dc
+    }
+
+def periodicity_analysis(df, data_cols):
+    """Simple periodicity analysis with Fourier detection"""
+    print(f"\n=== Periodicity Analysis ===")
+    
+    for col in data_cols:
+        print(f"\n{col} Periodicity:")
+        data = df[col].dropna()
+        
+        # Fourier analysis
+        fft_results = fourier_periodicity_analysis(data)
+        
+        print(f"Detected periods: {fft_results['detected_periods']}")
+        
+        # Calculate autocorrelation for each detected period
+        for i, period_str in enumerate(fft_results['detected_periods']):
+            period_val = float(period_str)
+            lag_val = int(round(period_val))
+            if lag_val > 1 and lag_val < len(data) - 1:
+                autocorr_val = data.autocorr(lag=lag_val)
+                print(f"Lag-{lag_val} autocorr: {autocorr_val:.4f}")
+
+
+def time_series_analysis_table(df, data_cols):
+    """Create time series analysis table"""
+    print(f"\n=== Time Series Analysis Table ===")
+    
+    ts_data = []
+    for col in data_cols:
+        data = df[col]
+        
+        # Autocorrelation
+        autocorr_1 = data.autocorr(lag=1)
+        autocorr_2 = data.autocorr(lag=2)
+        autocorr_3 = data.autocorr(lag=3)
+        
+        # Stationarity test
+        from statsmodels.tsa.stattools import adfuller
+        adf_result = adfuller(data.dropna())
+        
+        # Rolling statistics
+        ma_5 = data.rolling(window=5).mean().mean()
+        ma_10 = data.rolling(window=10).mean().mean()
+        ma_20 = data.rolling(window=20).mean().mean()
+        
+        ts_data.append({
+            'Variable': col,
+            'Lag-1 Autocorr': f"{autocorr_1:.4f}",
+            'Lag-2 Autocorr': f"{autocorr_2:.4f}",
+            'Lag-3 Autocorr': f"{autocorr_3:.4f}",
+            'ADF p-value': f"{adf_result[1]:.4f}",
+            'Stationary': 'Yes' if adf_result[1] < 0.05 else 'No',
+            'MA_5 Mean': f"{ma_5:.4f}",
+            'MA_10 Mean': f"{ma_10:.4f}",
+            'MA_20 Mean': f"{ma_20:.4f}"
+        })
+    
+    ts_df = pd.DataFrame(ts_data)
+    print(ts_df.to_string(index=False))
+
+def correlation_analysis(df, data_cols):
+    """Analyze correlations between variables"""
+    print(f"\n=== Correlation Analysis ===")
+    
+    # Calculate correlation matrix
+    corr_matrix = df[data_cols].corr()
+    
+    # Find high correlations (|r| > 0.7)
+    high_corr_pairs = []
+    for i in range(len(data_cols)):
+        for j in range(i+1, len(data_cols)):
+            corr_val = corr_matrix.iloc[i, j]
+            if abs(corr_val) > 0.7:
+                high_corr_pairs.append((data_cols[i], data_cols[j], corr_val))
+    
+    print(f"High correlation pairs (|r| > 0.7):")
+    if high_corr_pairs:
+        for var1, var2, corr in high_corr_pairs:
+            corr_strength = "Strong positive" if corr > 0.7 else "Strong negative"
+            print(f"{var1} - {var2}: {corr:.4f} - {corr_strength}")
+    else:
+        print("No high correlations found")
+    
+    # Average correlation strength
+    avg_corr = corr_matrix.abs().mean().mean()
+    avg_corr_result = "High interdependence" if avg_corr > 0.5 else "Moderate interdependence" if avg_corr > 0.3 else "Low interdependence"
+    print(f"Average correlation: {avg_corr:.4f} - {avg_corr_result}")
+    
+    return corr_matrix
+
+def create_original_visualizations(df, data_cols):
+    """Create visualizations for original data"""
+    print(f"\n=== Creating Original Data Visualizations ===")
+    
+    # Load original data
+    desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+    original_file = os.path.join(desktop_path, 'power_data_project.csv')
+    
+    if os.path.exists(original_file):
+        df_original = pd.read_csv(original_file)
+        date_col = df_original.columns[0]
+        df_original[date_col] = pd.to_datetime(df_original[date_col])
+        df_original.set_index(date_col, inplace=True)
+        
+        # Time series plots
+        fig, axes = plt.subplots(len(data_cols), 1, figsize=(12, 3*len(data_cols)))
+        if len(data_cols) == 1:
+            axes = [axes]
+        
+        for i, col in enumerate(data_cols):
+            axes[i].plot(df_original.index, df_original[col], linewidth=1, color='red', alpha=0.7)
+            axes[i].set_title(f'{col} - Original Time Series', fontsize=14, fontweight='bold')
+            axes[i].set_ylabel(col, fontsize=12)
+            axes[i].grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+        
+        # Box plots for each variable
+        for col in data_cols:
+            fig, ax = plt.subplots(1, 1, figsize=(10, 8))
+            
+            # Box plot
+            box_plot = ax.boxplot(df_original[col].dropna(), patch_artist=True)
+            box_plot['boxes'][0].set_facecolor('lightcoral')
+            box_plot['boxes'][0].set_alpha(0.7)
+            
+            ax.set_title(f'{col} - Original Data Box Plot', fontsize=16, fontweight='bold')
+            ax.set_ylabel(col, fontsize=14)
+            ax.grid(True, alpha=0.3)
+            
+            # Add statistics text
+            stats_text = f"Min: {df_original[col].min():.2f}\nMax: {df_original[col].max():.2f}\nMean: {df_original[col].mean():.2f}\nStd: {df_original[col].std():.2f}"
+            ax.text(0.02, 0.98, stats_text, transform=ax.transAxes, fontsize=10,
+                   verticalalignment='top', bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.8))
+            
+            plt.tight_layout()
+            plt.show()
+        
+        # Histograms for each variable
+        for col in data_cols:
+            fig, ax = plt.subplots(1, 1, figsize=(10, 8))
+            
+            # Histogram
+            ax.hist(df_original[col].dropna(), bins=50, alpha=0.7, color='lightcoral', edgecolor='black')
+            ax.set_title(f'{col} - Original Data Histogram', fontsize=16, fontweight='bold')
+            ax.set_xlabel(col, fontsize=14)
+            ax.set_ylabel('Frequency', fontsize=14)
+            ax.grid(True, alpha=0.3)
+            
+            plt.tight_layout()
+            plt.show()
+            
+        print(f"Original data visualizations created for {len(data_cols)} variables")
+    else:
+        print(f"Original data file not found: {original_file}")
+
+def create_visualizations(df, data_cols):
+    """Create data visualizations"""
+    
+    # Time series plots
+    fig, axes = plt.subplots(len(data_cols), 1, figsize=(12, 3*len(data_cols)))
+    if len(data_cols) == 1:
+        axes = [axes]
+    
+    for i, col in enumerate(data_cols):
+        axes[i].plot(df.index, df[col], linewidth=1)
+        axes[i].set_title(f'{col} - Time Series')
+        axes[i].set_ylabel(col)
+        axes[i].grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.show()
+    
+    # Distribution plots - separate figure for each column
+    for col in data_cols:
+        fig, axes = plt.subplots(1, 2, figsize=(16, 6))
+        
+        # Histogram
+        axes[0].hist(df[col].dropna(), bins=50, alpha=0.7, color='skyblue', edgecolor='black')
+        axes[0].set_title(f'{col} - Histogram', fontsize=16, fontweight='bold')
+        axes[0].set_xlabel(col, fontsize=14)
+        axes[0].set_ylabel('Frequency', fontsize=14)
+        axes[0].grid(True, alpha=0.3)
+        
+        # Box plot
+        box_plot = axes[1].boxplot(df[col].dropna(), patch_artist=True)
+        box_plot['boxes'][0].set_facecolor('lightgreen')
+        axes[1].set_title(f'{col} - Box Plot', fontsize=16, fontweight='bold')
+        axes[1].set_ylabel(col, fontsize=14)
+        axes[1].grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+
+def main():
+    """Main function for data analysis"""
+    print("=== Comprehensive Data Analysis ===")
+    
+    # Load data
+    df, data_cols = load_data()
+    print(f"Data shape: {df.shape}")
+    print(f"Variables: {list(data_cols)}")
+    
+    # Create original data visualizations
+    create_original_visualizations(df, data_cols)
+    
+    # Descriptive statistics table
+    descriptive_statistics_table(df, data_cols)
+    
+    # Outlier analysis table
+    outlier_analysis_table(df, data_cols)
+    
+    # Time series analysis table
+    time_series_analysis_table(df, data_cols)
+    
+    # Periodicity analysis
+    periodicity_analysis(df, data_cols)
+    
+    # Correlation analysis
+    corr_matrix = correlation_analysis(df, data_cols)
+    
+    # Plot correlation matrix heatmap
+    plt.figure(figsize=(10, 8))
+    sns.heatmap(corr_matrix, annot=True, cmap='coolwarm', center=0, 
+                square=True, fmt='.3f', cbar_kws={'shrink': 0.8})
+    plt.title('Correlation Matrix Heatmap', fontsize=16, fontweight='bold')
+    plt.tight_layout()
+    plt.show()
+    
+    print(f"\n=== Analysis Complete ===")
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+from statsmodels.tsa.seasonal import seasonal_decompose
+import os
+import warnings
+warnings.filterwarnings('ignore')
+
+def load_data(file_path=None):
+    """Load data from CSV file"""
+    
+    if file_path is None:
+        desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+        file_path = os.path.join(desktop_path, 'power_data_processed.csv')
+    
+    df = pd.read_csv(file_path)
+    
+    # Set first column as date index
+    date_col = df.columns[0]
+    data_cols = df.columns[1:]
+    
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    return df, data_cols
+
+def acf_pacf_plots(df, data_cols):
+    """ACF/PACF plots"""
+    print(f"\n=== ACF/PACF Plots ===")
+    
+    for col in data_cols:
+        data = df[col].dropna()
+        lags = min(40, len(data)//4)
+        
+        fig, axes = plt.subplots(2, 1, figsize=(12, 10))
+        
+        # ACF plot
+        plot_acf(data, lags=lags, ax=axes[0], alpha=0.05)
+        axes[0].set_title(f'{col} - ACF', fontsize=14, fontweight='bold')
+        axes[0].grid(True, alpha=0.3)
+        
+        # PACF plot
+        plot_pacf(data, lags=lags, ax=axes[1], alpha=0.05)
+        axes[1].set_title(f'{col} - PACF', fontsize=14, fontweight='bold')
+        axes[1].grid(True, alpha=0.3)
+        
+        plt.tight_layout()
+        plt.show()
+
+def seasonal_decomposition(df, data_cols):
+    """Seasonal decomposition"""
+    print(f"\n=== Seasonal Decomposition ===")
+    
+    for col in data_cols:
+        data = df[col].dropna()
+        
+        # Try different periods
+        periods = [24, 168, 720, 8760]
+        best_period = 24
+        
+        for period in periods:
+            if len(data) > 2 * period:
+                try:
+                    decomposition = seasonal_decompose(data, model='additive', period=period)
+                    best_period = period
+                    break
+                except:
+                    continue
+        
+        # Decomposition
+        decomposition = seasonal_decompose(data, model='additive', period=best_period)
+        
+        # Calculate strengths
+        trend_strength = decomposition.trend.std() / data.std()
+        seasonal_strength = decomposition.seasonal.std() / data.std()
+        residual_strength = decomposition.resid.std() / data.std()
+        
+        print(f"{col}: Period={best_period}, Trend={trend_strength:.3f}, Seasonal={seasonal_strength:.3f}, Residual={residual_strength:.3f}")
+
+def main():
+    """Main function"""
+    print("=== Time Series Analysis ===")
+    
+    df, data_cols = load_data()
+    print(f"Data shape: {df.shape}")
+    print(f"Variables: {list(data_cols)}")
+    
+    # ACF/PACF plots
+    acf_pacf_plots(df, data_cols)
+    
+    # Seasonal decomposition
+    seasonal_decomposition(df, data_cols)
+    
+    print(f"\n=== Analysis Complete ===")
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import os
+from sklearn.preprocessing import StandardScaler
+
+def create_electricity_features(df):
+    """为电力数据创建特征"""
+    features_df = pd.DataFrame(index=df.index)
+    
+    # 1. 时间特征
+    features_df['hour_sin'] = np.sin(2 * np.pi * df.index.hour / 24)
+    features_df['hour_cos'] = np.cos(2 * np.pi * df.index.hour / 24)
+    features_df['is_weekend'] = (df.index.dayofweek >= 5).astype(int)
+    
+    # 2. 滞后特征 (基于自相关分析)
+    lags = [1, 2, 3, 24,168]
+    for lag in lags:
+        for col in df.columns:
+            features_df[f'{col}_lag_{lag}'] = df[col].shift(lag)
+    
+    # solar特有的12小时周期
+    features_df['solar_lag_12'] = df['solar'].shift(12)
+    
+    # 3. 滚动统计特征 (24小时窗口)
+    for col in df.columns:
+        features_df[f'{col}_rolling_mean_24h'] = df[col].rolling(24).mean()
+        features_df[f'{col}_rolling_std_24h'] = df[col].rolling(24).std()
+        features_df[f'{col}_rolling_range_24h'] = df[col].rolling(24).max() - df[col].rolling(24).min()
+    
+    # 4. 交互特征
+    features_df['renewable_ratio'] = (df['solar'] + df['wind']) / (df['total_load'] + 1e-8)
+    features_df['solar_ratio'] = df['solar'] / (df['solar'] + df['wind'] + 1e-8)
+    features_df['temp_load_interaction'] = df['temp'] * df['total_load']
+    features_df['price_load_interaction'] = df['price'] * df['total_load']
+    features_df['supply_demand_gap'] = (df['solar'] + df['wind']) - df['total_load']
+    
+    # 5. 差分变化特征
+    for col in df.columns:
+        features_df[f'{col}_diff_1h'] = df[col].diff(1)
+        features_df[f'{col}_diff_24h'] = df[col].diff(24)
+        features_df[f'{col}_momentum'] = df[col] / df[col].shift(24) - 1
+    
+    # 6. 特殊模式特征
+    features_df['solar_dawn_dusk'] = ((df.index.hour >= 5) & (df.index.hour <= 8)) | ((df.index.hour >= 17) & (df.index.hour <= 20))
+    features_df['peak_hour'] = ((df.index.hour >= 8) & (df.index.hour <= 12)) | ((df.index.hour >= 17) & (df.index.hour <= 21))
+    features_df['wind_ramp_rate'] = df['wind'].diff(1).abs()
+    features_df['load_volatility'] = df['total_load'].rolling(6).std()
+    
+    return features_df
+
+def main():
+    """主函数"""
+    # 读取数据
+    desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+    file_path = os.path.join(desktop_path, 'power_data_project.csv')
+    
+    df = pd.read_csv(file_path)
+    
+    # 设置时间索引
+    date_col = df.columns[0]
+    df[date_col] = pd.to_datetime(df[date_col])
+    df.set_index(date_col, inplace=True)
+    
+    # 确保有需要的列
+    required_cols = ['solar', 'wind', 'temp', 'total_load', 'price']
+    df = df[required_cols]
+    
+    print(f"原始数据形状: {df.shape}")
+    
+    # 创建特征
+    features_df = create_electricity_features(df)
+    
+    # 合并原始数据和特征
+    result_df = pd.concat([df, features_df], axis=1)
+    
+    # 保存结果
+    output_path = os.path.join(desktop_path, 'electricity_features.csv')
+    result_df.to_csv(output_path)
+    
+    print(f"特征工程完成!")
+    print(f"原始特征: {len(df.columns)} 个")
+    print(f"生成特征: {len(features_df.columns)} 个") 
+    print(f"总特征数: {len(result_df.columns)} 个")
+    print(f"数据保存至: {output_path}")
+    
+    # 显示特征概览
+    print(f"\n特征类型统计:")
+    feature_types = {
+        '时间特征': [col for col in features_df.columns if any(x in col for x in ['hour', 'weekend'])],
+        '滞后特征': [col for col in features_df.columns if 'lag' in col],
+        '滚动特征': [col for col in features_df.columns if 'rolling' in col],
+        '交互特征': [col for col in features_df.columns if any(x in col for x in ['ratio', 'interaction', 'gap'])],
+        '差分特征': [col for col in features_df.columns if any(x in col for x in ['diff', 'momentum'])],
+        '模式特征': [col for col in features_df.columns if any(x in col for x in ['dawn', 'peak', 'ramp', 'volatility'])]
+    }
+    
+    for feature_type, cols in feature_types.items():
+        print(f"  {feature_type}: {len(cols)} 个")
+
+if __name__ == "__main__":
+    main()
+
+
+
+
+
+
+
+
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+df = pd.read_csv(os.path.join(desktop_path, 'electricity_features.csv'), index_col=0, parse_dates=True)
+
+# 前向填充缺失值
+df_filled = df.ffill().bfill()
+
+# 保存到桌面
+df_filled.to_csv(os.path.join(desktop_path, 'electricity_features.csv'))
+
+print(f"填充完成: {df.isnull().sum().sum()} → {df_filled.isnull().sum().sum()} 个缺失值")
+
+df['next_price'] = df['price'].shift(-1)
+
+# 前向填充缺失值
+df_filled = df.ffill().bfill()
+
+# 保存到桌面
+df_filled.to_csv(os.path.join(desktop_path, 'electricity_features.csv'))
+
+print(f"填充完成: {df.isnull().sum().sum()} → {df_filled.isnull().sum().sum()} 个缺失值")
+print(f"新增预测变量: next_price")
+
+
+
+
+
+
+
+
+
+
+
+from sklearn.preprocessing import StandardScaler
+import joblib
+import pandas as pd
+import os
+
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+df = pd.read_csv(os.path.join(desktop_path, 'electricity_features.csv'), 
+                 index_col=0, parse_dates=True)
+
+print("🚀 开始训练集标准化和保存...")
+print(f"原始数据形状: {df.shape}")
+
+# 1. 按时间顺序划分训练测试集
+split_idx = int(len(df) * 0.7)
+train_data = df.iloc[:split_idx]
+test_data = df.iloc[split_idx:]
+
+print(f"训练集: {train_data.shape} ({train_data.index[0]} 到 {train_data.index[-1]})")
+print(f"测试集: {test_data.shape} ({test_data.index[0]} 到 {test_data.index[-1]})")
+
+# 2. 分离特征和目标变量
+X_train = train_data.drop('next_price', axis=1)
+y_train = train_data['next_price']
+X_test = test_data.drop('next_price', axis=1)
+y_test = test_data['next_price']
+
+# 3. 只在训练集上拟合标准化器
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+
+# 4. 将标准化后的训练集特征转换回DataFrame
+X_train_standardized = pd.DataFrame(
+    X_train_scaled, 
+    index=X_train.index, 
+    columns=X_train.columns
+)
+
+# 5. 添加回目标变量
+train_standardized = X_train_standardized.copy()
+train_standardized['next_price'] = y_train
+
+print(f"标准化后训练集形状: {train_standardized.shape}")
+
+# 6. 保存标准化后的训练集
+train_standardized.to_csv(os.path.join(desktop_path, 'electricity_train_standardized.csv'))
+
+# 7. 保存测试集
+test_data.to_csv(os.path.join(desktop_path, 'electricity_test.csv'))
+
+# 8. 保存标准化器
+scaler_path = os.path.join(desktop_path, 'electricity_scaler.pkl')
+joblib.dump(scaler, scaler_path)
+
+print(f"✅ 标准化后的训练集已保存至: electricity_train_standardized.csv")
+print(f"✅ 测试集已保存至: electricity_test.csv")
+print(f"✅ 标准化器已保存至: electricity_scaler.pkl")
+
+# 验证保存结果
+print(f"\n📊 保存验证:")
+saved_train = pd.read_csv(os.path.join(desktop_path, 'electricity_train_standardized.csv'), 
+                         index_col=0, parse_dates=True)
+print(f"训练集形状: {saved_train.shape}")
+print(f"训练样本数: {len(saved_train)}")
+print(f"特征数量: {len(saved_train.columns) - 1}")  # 减去next_price列
+
+print(f"\n🎯 标准化完成! 现在可以开始模型训练")
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+from sklearn.decomposition import PCA
+import matplotlib.pyplot as plt
+import os
+
+# Load original electricity data (not standardized)
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+df = pd.read_csv(os.path.join(desktop_path, 'electricity_train_standardized.csv'), 
+                 index_col=0, parse_dates=True)
+
+print("=== PCA Feature Reduction ===")
+
+# Separate features and target
+feature_columns = [col for col in df.columns if col != 'next_price']
+target_column = 'next_price'
+
+features = df[feature_columns]
+target = df[target_column]
+
+print(f"Original features: {len(feature_columns)}")
+print(f"Target variable: {target_column}")
+print(f"Data shape: {features.shape}")
+
+# Standardize features first
+from sklearn.preprocessing import StandardScaler
+scaler = StandardScaler()
+features_scaled = scaler.fit_transform(features)
+
+# Apply PCA with 20 components
+pca = PCA(n_components=20)
+pca_features = pca.fit_transform(features_scaled)
+
+# Analyze feature contributions
+components = pca.components_
+
+print(f"\n=== Feature Contribution Analysis ===")
+
+# Calculate feature contributions to top 10 PCs
+feature_contributions = {}
+for feature_idx, feature_name in enumerate(feature_columns):
+    contribution_to_top10 = np.sum(np.abs(components[:10, feature_idx]))
+    total_contribution = np.sum(np.abs(components[:, feature_idx]))
+    
+    feature_contributions[feature_name] = {
+        'contribution_to_top10': contribution_to_top10,
+        'total_contribution': total_contribution
+    }
+
+# Sort by contribution to top 10 PCs
+sorted_features = sorted(feature_contributions.items(), 
+                        key=lambda x: x[1]['contribution_to_top10'], 
+                        reverse=True)
+
+print(f"\nTop 15 Features by Contribution to First 10 PCs:")
+print("-" * 70)
+print(f"{'Rank':<4} {'Feature':<30} {'Top10PC':<12} {'Total':<12}")
+print("-" * 70)
+
+for rank, (feature_name, info) in enumerate(sorted_features[:15], 1):
+    print(f"{rank:<4} {feature_name:<30} {info['contribution_to_top10']:<12.4f} {info['total_contribution']:<12.4f}")
+
+# Analyze top 3 PCs components
+print(f"\n=== Top 3 PCs Component Analysis ===")
+for pc_idx in range(3):
+    print(f"\nPC{pc_idx+1} (解释方差: {explained_variance_ratio[pc_idx]:.4f}):")
+    print("-" * 50)
+    
+    # Get component weights for this PC
+    component_weights = components[pc_idx]
+    
+    # Create feature-weight pairs and sort by absolute weight
+    feature_weights = [(feature_columns[i], component_weights[i]) for i in range(len(feature_columns))]
+    feature_weights.sort(key=lambda x: abs(x[1]), reverse=True)
+    
+    print(f"{'Rank':<4} {'Feature':<30} {'Weight':<12}")
+    print("-" * 50)
+    
+    for rank, (feature_name, weight) in enumerate(feature_weights[:5], 1):
+        print(f"{rank:<4} {feature_name:<30} {weight:<12.4f}")
+
+# Create PCA DataFrame
+pc_columns = [f'PC{i+1}' for i in range(20)]
+pca_df = pd.DataFrame(pca_features, columns=pc_columns, index=df.index)
+final_df = pd.concat([pca_df, target], axis=1)
+
+print(f"\n=== PCA Results ===")
+print(f"Reduced features: {pca_features.shape[1]}")
+print(f"Final data shape: {final_df.shape}")
+
+# Calculate explained variance
+explained_variance_ratio = pca.explained_variance_ratio_
+cumulative_variance_ratio = np.cumsum(explained_variance_ratio)
+
+print(f"\nExplained Variance:")
+for i in range(min(10, len(cumulative_variance_ratio))):
+    print(f"PC{i+1:2d}: {explained_variance_ratio[i]:6.4f} | Cumulative: {cumulative_variance_ratio[i]:6.4f}")
+
+print(f"\nCumulative Variance Summary:")
+print(f"First 5 PCs: {cumulative_variance_ratio[4]*100:.1f}%")
+print(f"First 10 PCs: {cumulative_variance_ratio[9]*100:.1f}%")
+print(f"All 20 PCs: {cumulative_variance_ratio[19]*100:.1f}%")
+
+# Plot cumulative explained variance
+plt.figure(figsize=(10, 6))
+plt.plot(range(1, 21), cumulative_variance_ratio, marker='o', linewidth=2, color='blue')
+plt.axhline(y=0.90, color='r', linestyle='--', alpha=0.7, label='90%')
+plt.axhline(y=0.95, color='orange', linestyle='--', alpha=0.7, label='95%')
+plt.xlabel('Number of Principal Components')
+plt.ylabel('Cumulative Explained Variance Ratio')
+plt.title('PCA - Cumulative Explained Variance')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.xticks(range(1, 21, 2))
+plt.tight_layout()
+plt.show()
+
+# Save PCA results
+output_path = os.path.join(desktop_path, 'electricity_features_pca.csv')
+final_df.to_csv(output_path)
+
+# Save scaler and PCA for test set processing
+import joblib
+scaler_path = os.path.join(desktop_path, 'electricity_scaler.pkl')
+pca_path = os.path.join(desktop_path, 'electricity_pca.pkl')
+
+# Save the actual scaler that was used for standardization
+joblib.dump(scaler, scaler_path)
+joblib.dump(pca, pca_path)
+
+print(f"\n=== Results Saved ===")
+print(f"Output file: {output_path}")
+print(f"Scaler saved: {scaler_path}")
+print(f"PCA saved: {pca_path}")
+print(f"Samples: {final_df.shape[0]}")
+print(f"Features: {len(feature_columns)} → 20")
+print(f"Variance retained: {cumulative_variance_ratio[19]*100:.1f}%")
+
+
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+from sklearn.preprocessing import StandardScaler
+from sklearn.decomposition import PCA
+import joblib
+import os
+
+def process_electricity_data():
+    """正确处理电力数据的标准化和PCA"""
+    
+    desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+    
+    # 1. 加载原始数据
+    print("=== 加载原始电力数据 ===")
+    df = pd.read_csv(os.path.join(desktop_path, 'electricity_features.csv'), 
+                     index_col=0, parse_dates=True)
+    
+    print(f"原始数据形状: {df.shape}")
+    print(f"列名: {list(df.columns)}")
+    
+    # 2. 分离特征和目标
+    feature_columns = [col for col in df.columns if col != 'next_price']
+    target_column = 'next_price'
+    
+    X = df[feature_columns]
+    y = df[target_column]
+    
+    print(f"\n特征数量: {len(feature_columns)}")
+    print(f"目标变量: {target_column}")
+    
+    # 3. 检查原始数据尺度
+    print(f"\n原始数据尺度 (前5个特征):")
+    for i, col in enumerate(feature_columns[:5]):
+        print(f"  {col}: mean={X[col].mean():.2f}, std={X[col].std():.2f}, min={X[col].min():.2f}, max={X[col].max():.2f}")
+    
+    # 4. 按时间顺序分割数据
+    split_idx = int(len(df) * 0.7)
+    X_train = X.iloc[:split_idx]
+    X_test = X.iloc[split_idx:]
+    y_train = y.iloc[:split_idx]
+    y_test = y.iloc[split_idx:]
+    
+    print(f"\n数据分割:")
+    print(f"  训练集: {X_train.shape}")
+    print(f"  测试集: {X_test.shape}")
+    
+    # 5. 在训练集上拟合标准化器
+    print(f"\n=== 训练集标准化 ===")
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    
+    print(f"标准化器参数:")
+    print(f"  Mean (前5个): {scaler.mean_[:5]}")
+    print(f"  Scale (前5个): {scaler.scale_[:5]}")
+    
+    # 6. 验证训练集标准化效果
+    print(f"\n训练集标准化验证 (前5个特征):")
+    for i in range(5):
+        mean_val = np.mean(X_train_scaled[:, i])
+        std_val = np.std(X_train_scaled[:, i])
+        print(f"  {feature_columns[i]}: mean={mean_val:.6f}, std={std_val:.6f}")
+    
+    # 7. 在标准化后的训练集上拟合PCA
+    print(f"\n=== 训练集PCA ===")
+    pca = PCA(n_components=20)
+    X_train_pca = pca.fit_transform(X_train_scaled)
+    
+    print(f"PCA参数:")
+    print(f"  解释方差比 (前5个): {pca.explained_variance_ratio_[:5]}")
+    print(f"  累计解释方差: {np.cumsum(pca.explained_variance_ratio_)[:5]}")
+    
+    # 8. 创建训练集DataFrame
+    pc_columns = [f'PC{i+1}' for i in range(20)]
+    X_train_pca_df = pd.DataFrame(X_train_pca, columns=pc_columns, index=X_train.index)
+    train_final = X_train_pca_df.copy()
+    train_final['next_price'] = y_train
+    
+    # 9. 处理测试集：使用训练集的标准化参数
+    print(f"\n=== 测试集处理 ===")
+    X_test_scaled = scaler.transform(X_test)
+    X_test_pca = pca.transform(X_test_scaled)
+    
+    # 10. 验证测试集标准化效果
+    print(f"\n测试集标准化验证 (前5个特征):")
+    for i in range(5):
+        mean_val = np.mean(X_test_scaled[:, i])
+        std_val = np.std(X_test_scaled[:, i])
+        print(f"  {feature_columns[i]}: mean={mean_val:.6f}, std={std_val:.6f}")
+    
+    # 11. 创建测试集DataFrame
+    X_test_pca_df = pd.DataFrame(X_test_pca, columns=pc_columns, index=X_test.index)
+    test_final = X_test_pca_df.copy()
+    test_final['next_price'] = y_test
+    
+    # 12. 保存所有文件
+    print(f"\n=== 保存文件 ===")
+    
+    # 保存训练集
+    train_path = os.path.join(desktop_path, 'electricity_train_pca.csv')
+    train_final.to_csv(train_path)
+    print(f"训练集: {train_path}")
+    
+    # 保存测试集
+    test_path = os.path.join(desktop_path, 'electricity_test_pca.csv')
+    test_final.to_csv(test_path)
+    print(f"测试集: {test_path}")
+    
+    # 保存标准化器
+    scaler_path = os.path.join(desktop_path, 'electricity_scaler.pkl')
+    joblib.dump(scaler, scaler_path)
+    print(f"标准化器: {scaler_path}")
+    
+    # 保存PCA模型
+    pca_path = os.path.join(desktop_path, 'electricity_pca.pkl')
+    joblib.dump(pca, pca_path)
+    print(f"PCA模型: {pca_path}")
+    
+    # 13. 最终验证
+    print(f"\n=== 最终验证 ===")
+    print(f"训练集形状: {train_final.shape}")
+    print(f"测试集形状: {test_final.shape}")
+    
+    print(f"\n训练集PCA特征统计 (前5个):")
+    for i in range(5):
+        mean_val = train_final[f'PC{i+1}'].mean()
+        std_val = train_final[f'PC{i+1}'].std()
+        print(f"  PC{i+1}: mean={mean_val:.6f}, std={std_val:.6f}")
+    
+    print(f"\n测试集PCA特征统计 (前5个):")
+    for i in range(5):
+        mean_val = test_final[f'PC{i+1}'].mean()
+        std_val = test_final[f'PC{i+1}'].std()
+        print(f"  PC{i+1}: mean={mean_val:.6f}, std={std_val:.6f}")
+    
+    print(f"\n✅ 数据处理完成！")
+    return train_final, test_final, scaler, pca
+
+if __name__ == "__main__":
+    train_data, test_data, scaler, pca = process_electricity_data()
+
+
+
+
+
+
+
+
+import pandas as pd
+import os
+
+def split_electricity_data():
+    """
+    Split electricity test data into validation and final test sets
+    """
+    
+    print("=== Electricity Data Split ===")
+    
+    # Load electricity test data
+    desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+    test_file = os.path.join(desktop_path, 'electricity_test_pca.csv')
+    
+    if not os.path.exists(test_file):
+        print(f"Error: Test file not found: {test_file}")
+        return None, None
+    
+    test_df = pd.read_csv(test_file, index_col=0, parse_dates=True)
+    
+    print(f"Original test set shape: {test_df.shape}")
+    
+    # Split test set: first 1/3 as validation, last 2/3 as test
+    test_split_idx = int(len(test_df) * 1/3)
+    val_df = test_df.iloc[:test_split_idx].copy()
+    final_test_df = test_df.iloc[test_split_idx:].copy()
+    
+    print(f"Validation set: {val_df.shape} (first 1/3)")
+    print(f"Final test set: {final_test_df.shape} (last 2/3)")
+    
+    # Save validation set
+    val_output_path = os.path.join(desktop_path, 'electricity_validation_pca.csv')
+    val_df.to_csv(val_output_path)
+    print(f"Validation set saved: {val_output_path}")
+    
+    # Save final test set
+    test_output_path = os.path.join(desktop_path, 'electricity_test_final_pca.csv')
+    final_test_df.to_csv(test_output_path)
+    print(f"Final test set saved: {test_output_path}")
+    
+    print(f"\n✅ Data split completed!")
+    return val_df, final_test_df
+
+if __name__ == "__main__":
+    val_df, final_test_df = split_electricity_data()
+
+
+
+
+
+
+
+
+import pandas as pd
+import xgboost as xgb
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+import optuna
+import numpy as np
+import os
+
+# Load electricity data
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+train_df = pd.read_csv(os.path.join(desktop_path, 'electricity_features_pca.csv'), 
+                       index_col=0, parse_dates=True)
+test_df = pd.read_csv(os.path.join(desktop_path, 'electricity_validation_pca.csv'), 
+                      index_col=0, parse_dates=True)
+
+# Prepare features and target
+pc_columns = [f'PC{i+1}' for i in range(20)]  # 20 PCA components
+
+X_train = train_df[pc_columns]
+y_train = train_df['next_price']
+X_test = test_df[pc_columns]
+y_test = test_df['next_price']
+
+print(f"Training set: {X_train.shape}, Test set: {X_test.shape}")
+print(f"Target variable: next_price")
+print(f"Target statistics:")
+print(f"  Train - Mean: {y_train.mean():.6f}, Std: {y_train.std():.6f}")
+print(f"  Test - Mean: {y_test.mean():.6f}, Std: {y_test.std():.6f}")
+
+def objective(trial):
+    # Define hyperparameter search space for regression
+    params = {
+        'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.3),
+        'n_estimators': trial.suggest_int('n_estimators', 100, 500),
+        'max_depth': trial.suggest_int('max_depth', 3, 10),
+        'subsample': trial.suggest_float('subsample', 0.6, 1.0),
+        'colsample_bytree': trial.suggest_float('colsample_bytree', 0.6, 1.0),
+        'reg_alpha': trial.suggest_float('reg_alpha', 0.0, 10.0),
+        'reg_lambda': trial.suggest_float('reg_lambda', 0.0, 10.0),
+        'min_child_weight': trial.suggest_int('min_child_weight', 1, 10),
+        'random_state': 1,
+        'eval_metric': 'rmse'
+    }
+    
+    # Train model
+    model = xgb.XGBRegressor(**params)
+    model.fit(X_train, y_train)
+    
+    # Predict and calculate metrics
+    y_pred = model.predict(X_test)
+    
+    # Calculate metrics
+    mse = mean_squared_error(y_test, y_pred)
+    mae = mean_absolute_error(y_test, y_pred)
+    r2 = r2_score(y_test, y_pred)
+    rmse = np.sqrt(mse)
+    
+    # Calculate MAPE (Mean Absolute Percentage Error)
+    mape = np.mean(np.abs((y_test - y_pred) / y_test)) * 100
+    
+    # Combined score: R² + (1 - RMSE_normalized) + (1 - MAPE_normalized)
+    # Normalize RMSE by dividing by target std
+    rmse_normalized = rmse / y_test.std()
+    mape_normalized = mape / 100  # Convert percentage to decimal
+    
+    combined_score = r2 + (1 - rmse_normalized) + (1 - mape_normalized)
+    
+    # Save trial results
+    trial.set_user_attr('mse', mse)
+    trial.set_user_attr('mae', mae)
+    trial.set_user_attr('r2', r2)
+    trial.set_user_attr('rmse', rmse)
+    trial.set_user_attr('mape', mape)
+    
+    return combined_score
+
+# Run Optuna optimization
+print("=== Optuna Hyperparameter Optimization ===")
+study = optuna.create_study(direction='maximize')
+study.optimize(objective, n_trials=100)
+
+# Output best results
+print("\n" + "="*60)
+print("OPTUNA OPTIMIZATION RESULTS")
+print("="*60)
+
+best_trial = study.best_trial
+print(f"Best combined score: {best_trial.value:.4f}")
+print(f"R² Score: {best_trial.user_attrs['r2']:.4f}")
+print(f"RMSE: {best_trial.user_attrs['rmse']:.6f}")
+print(f"MAE: {best_trial.user_attrs['mae']:.6f}")
+print(f"MAPE: {best_trial.user_attrs['mape']:.2f}%")
+print("\nBest hyperparameters:")
+for key, value in best_trial.params.items():
+    print(f"  {key}: {value}")
+
+# Train final model with best parameters
+print("\n=== Training Final Model ===")
+best_params = best_trial.params
+best_params['random_state'] = 1
+best_params['eval_metric'] = 'rmse'
+
+final_model = xgb.XGBRegressor(**best_params)
+final_model.fit(X_train, y_train)
+
+# Final evaluation
+y_pred_final = final_model.predict(X_test)
+final_mse = mean_squared_error(y_test, y_pred_final)
+final_mae = mean_absolute_error(y_test, y_pred_final)
+final_r2 = r2_score(y_test, y_pred_final)
+final_rmse = np.sqrt(final_mse)
+final_mape = np.mean(np.abs((y_test - y_pred_final) / y_test)) * 100
+
+print(f"Final Model Performance:")
+print(f"  R² Score: {final_r2:.4f}")
+print(f"  RMSE: {final_rmse:.6f}")
+print(f"  MAE: {final_mae:.6f}")
+print(f"  MAPE: {final_mape:.2f}%")
+
+# Save results
+results_df = pd.DataFrame([best_trial.params])
+results_df['r2_score'] = best_trial.user_attrs['r2']
+results_df['rmse'] = best_trial.user_attrs['rmse']
+results_df['mae'] = best_trial.user_attrs['mae']
+results_df['mape'] = best_trial.user_attrs['mape']
+results_df['combined_score'] = best_trial.value
+
+output_path = os.path.join(desktop_path, 'electricity_optuna_results.csv')
+results_df.to_csv(output_path, index=False)
+print(f"\nResults saved to: {output_path}")
+
+# Feature importance
+feature_importance = pd.DataFrame({
+    'feature': pc_columns,
+    'importance': final_model.feature_importances_
+}).sort_values('importance', ascending=False)
+
+print(f"\nTop 10 Most Important Features:")
+print(feature_importance.head(10).to_string(index=False))
+
+# Save feature importance
+importance_path = os.path.join(desktop_path, 'electricity_feature_importance.csv')
+feature_importance.to_csv(importance_path, index=False)
+print(f"Feature importance saved to: {importance_path}")
+
+print(f"\n=== Optimization Complete ===")
+
+
+
+
+
+
+
+
+
+
+
+import pandas as pd
+import numpy as np
+import xgboost as xgb
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
+import matplotlib.pyplot as plt
+import os
+
+# Load electricity PCA data
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+train_df = pd.read_csv(os.path.join(desktop_path, 'electricity_features_pca.csv'), 
+                       index_col=0, parse_dates=True)
+test_df = pd.read_csv(os.path.join(desktop_path, 'electricity_test_final_pca.csv'), 
+                      index_col=0, parse_dates=True)
+
+print("=== XGBoost Final Model Training ===")
+print(f"Training set: {train_df.shape}")
+print(f"Test set: {test_df.shape}")
+
+# Prepare features and target
+pc_columns = [f'PC{i+1}' for i in range(20)]
+X_train = train_df[pc_columns]
+y_train = train_df['next_price']
+X_test = test_df[pc_columns]
+y_test = test_df['next_price']
+
+# Best hyperparameters from Optuna
+best_params = {
+    'learning_rate': 0.04464125683911319,
+    'n_estimators': 293,
+    'max_depth': 3,
+    'subsample': 0.6105128081160092,
+    'colsample_bytree': 0.8456095922723235,
+    'reg_alpha': 0.20107057370101206,
+    'reg_lambda': 2.648594534229431,
+    'min_child_weight': 8,
+    'random_state': 1,
+    'eval_metric': 'rmse'
+}
+
+# Train final model
+print(f"\n=== Training Final Model ===")
+model = xgb.XGBRegressor(**best_params)
+model.fit(X_train, y_train)
+
+# Make predictions
+y_train_pred = model.predict(X_train)
+y_test_pred = model.predict(X_test)
+
+# Calculate metrics
+train_r2 = r2_score(y_train, y_train_pred)
+test_r2 = r2_score(y_test, y_test_pred)
+train_rmse = np.sqrt(mean_squared_error(y_train, y_train_pred))
+test_rmse = np.sqrt(mean_squared_error(y_test, y_test_pred))
+
+print(f"\n=== Model Performance ===")
+print(f"Training R²: {train_r2:.4f}, RMSE: {train_rmse:.6f}")
+print(f"Test R²: {test_r2:.4f}, RMSE: {test_rmse:.6f}")
+
+# Create visualizations
+plt.figure(figsize=(15, 10))
+
+# Plot 1: Training Set - Time Series Fitting
+plt.subplot(2, 2, 1)
+train_indices = range(len(y_train))
+plt.plot(train_indices, y_train, label='Actual', alpha=0.7, linewidth=1)
+plt.plot(train_indices, y_train_pred, label='Predicted', alpha=0.7, linewidth=1)
+plt.xlabel('Time Index')
+plt.ylabel('Price')
+plt.title(f'Training Set Fitting\nR² = {train_r2:.4f}, RMSE = {train_rmse:.6f}')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Plot 2: Test Set - Time Series Fitting
+plt.subplot(2, 2, 2)
+test_indices = range(len(y_test))
+plt.plot(test_indices, y_test, label='Actual', alpha=0.7, linewidth=1)
+plt.plot(test_indices, y_test_pred, label='Predicted', alpha=0.7, linewidth=1)
+plt.xlabel('Time Index')
+plt.ylabel('Price')
+plt.title(f'Test Set Fitting\nR² = {test_r2:.4f}, RMSE = {test_rmse:.6f}')
+plt.legend()
+plt.grid(True, alpha=0.3)
+
+# Plot 3: Feature Importance
+plt.subplot(2, 2, 3)
+feature_importance = model.feature_importances_
+plt.bar(range(len(pc_columns)), feature_importance, color='green', alpha=0.7)
+plt.xlabel('Principal Component')
+plt.ylabel('Importance')
+plt.title('Feature Importance')
+plt.xticks(range(0, len(pc_columns), 2), [f'PC{i+1}' for i in range(0, len(pc_columns), 2)])
+plt.grid(True, alpha=0.3)
+
+# Plot 4: Residuals - Test Set
+plt.subplot(2, 2, 4)
+test_residuals = y_test - y_test_pred
+plt.scatter(y_test_pred, test_residuals, alpha=0.6, s=20, color='orange')
+plt.axhline(y=0, color='r', linestyle='--')
+plt.xlabel('Predicted Price')
+plt.ylabel('Residuals')
+plt.title('Test Set Residuals')
+plt.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+# Feature importance analysis
+feature_importance_df = pd.DataFrame({
+    'feature': pc_columns,
+    'importance': model.feature_importances_
+}).sort_values('importance', ascending=False)
+
+print(f"\n=== Top 10 Most Important Features ===")
+print(feature_importance_df.head(10).to_string(index=False))
+
+# Save results
+results_df = pd.DataFrame({
+    'dataset': ['Training', 'Test'],
+    'r2_score': [train_r2, test_r2],
+    'rmse': [train_rmse, test_rmse]
+})
+results_path = os.path.join(desktop_path, 'electricity_xgb_performance.csv')
+results_df.to_csv(results_path, index=False)
+
+importance_path = os.path.join(desktop_path, 'electricity_xgb_feature_importance.csv')
+feature_importance_df.to_csv(importance_path, index=False)
+
+print(f"\n=== Results Saved ===")
+print(f"Performance: {results_path}")
+print(f"Feature importance: {importance_path}")
+
+print(f"\n✅ Model training complete!")
